@@ -45,6 +45,7 @@ Each plugin lives in its own folder with an `addons/sourcemod/` layout that mirr
 | [zps_callout_suppress](zps_callout_suppress) | **NavBot.** Stops survivor bots from spamming "spotted at" messages in team chat. |
 | [zps_navbot_actions](zps_navbot_actions) | **NavBot.** Bots switch their flashlights on and off at random, and zombie bots taunt. |
 | [zps_navbot_crates](zps_navbot_crates) | **NavBot.** Survivor bots break supply crates they can see. |
+| [zps_navbot_ladderfight](zps_navbot_ladderfight) | **NavBot.** Bots stuck on a ladder fight the enemy blocking them. |
 | [zps_navbot_unstuck](zps_navbot_unstuck) | **NavBot.** Stuck zombie bots crouch and jump to get past props. |
 | [zps_navbot_voice_response](zps_navbot_voice_response) | **NavBot.** Bots respond to the "Follow me", "Need weapon", and "Need ammo" voice commands. |
 | [zps_navbot_zombie_skills](zps_navbot_zombie_skills) | **NavBot.** Carrier zombie bots use the Spot skill. |
