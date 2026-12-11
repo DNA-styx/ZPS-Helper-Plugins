@@ -6,6 +6,7 @@ Ramps the NavBot zombie bot count in waves on listed maps. Zombies are frozen br
 
 - SourceMod
 - NavBot
+- NavBot Bot Quota plugin (`navbot_bot_quota.smx`)
 
 ## Install
 
@@ -15,7 +16,9 @@ Ramps the NavBot zombie bot count in waves on listed maps. Zombies are frozen br
 
 ## Map list
 
-Only maps listed in `zps_bot_zombie_horde_maps.cfg` use horde mode. All other maps get the default NavBot settings below.
+Only maps listed in `zps_bot_zombie_horde_maps.cfg` use horde mode. On those maps the plugin sets `sm_navbot_quota_mode normal` and changes `sm_navbot_quota` each round. On every map change the quota plugin's own config (`cfg/sourcemod/navbot_bot_quota.cfg`) restores its settings.
+
+At round start, players see the map's horde setting in chat and centre screen for 5 seconds: "Max X zombie bots per survivor" when `zombies_per_player` is set, otherwise "One new zombie bot is added per survivor every X seconds".
 
 ```
 "Maps"
@@ -37,12 +40,12 @@ Set in `cfg/sourcemod/zps_bot_zombie_horde.cfg` (auto-generated on first load).
 |---|---|---|
 | `zps_bot_zombie_horde_enabled` | `1` | Turn the plugin on/off. |
 | `zps_bot_zombie_horde_wave_interval` | `60.0` | Seconds between zombie waves. |
-| `zps_bot_zombie_horde_zombies_per_player` | `0` | Max zombie bots per real survivor. `0` = fill free slots. |
+| `zps_bot_zombie_horde_zombies_per_player` | `0` | Max zombies per real survivor; real zombie players count towards it, so bots can drop to 0. With no real survivors, 2 bots. `0` = fill free slots. |
 | `zps_bot_zombie_horde_freeze_duration` | `30.0` | Seconds zombies stand still after round start. `0` = off. |
 | `zps_bot_zombie_horde_unfreeze_warning_seconds` | `10.0` | Seconds before unfreeze to show a warning. |
 | `zps_bot_zombie_horde_bot_hold_duration` | `60.0` | Seconds survivor bots stand still at map and round start. `0` = off. |
 | `zps_bot_zombie_horde_skill_level` | `3` | `sm_navbot_skill_level` on horde maps. |
 | `zps_bot_zombie_horde_default_skill_level` | `1` | `sm_navbot_skill_level` on other maps. |
-| `zps_bot_zombie_horde_default_quota_fixed` | `0` | `sm_navbot_quota_fixed` restored on other maps. |
-| `zps_bot_zombie_horde_default_quota_target` | `-1` | `sm_navbot_quota_target` restored on other maps. |
 | `zps_bot_zombie_horde_debug` | `0` | Log wave target changes. |
+
+Upgrading from 0.17.x: remove `zps_bot_zombie_horde_default_quota_fixed` and `zps_bot_zombie_horde_default_quota_target` from `cfg/sourcemod/zps_bot_zombie_horde.cfg`.

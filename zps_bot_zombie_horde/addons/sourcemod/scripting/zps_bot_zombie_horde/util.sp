@@ -74,7 +74,28 @@ int CountHumanSurvivors()
     return count;
 }
 
-void MessagePlayers(const char[] phrase, int value = -1)
+int CountHumanZombies()
+{
+    int count = 0;
+
+    for (int client = 1; client <= MaxClients; client++)
+    {
+        if (!IsClientInGame(client) || IsFakeClient(client))
+        {
+            continue;
+        }
+
+        if (GetClientTeam(client) == TEAM_ZOMBIE)
+        {
+            count++;
+        }
+    }
+
+    return count;
+}
+
+// Centre text to alive real players on both teams; also chat when chat is true.
+void MessagePlayers(const char[] phrase, int value = -1, bool chat = false)
 {
     for (int client = 1; client <= MaxClients; client++)
     {
@@ -92,10 +113,32 @@ void MessagePlayers(const char[] phrase, int value = -1)
         if (value == -1)
         {
             PrintCenterText(client, "%T", phrase, client);
+            if (chat)
+            {
+                PrintToChat(client, "%T", phrase, client);
+            }
         }
         else
         {
             PrintCenterText(client, "%T", phrase, client, value);
+            if (chat)
+            {
+                PrintToChat(client, "%T", phrase, client, value);
+            }
         }
+    }
+}
+
+void ShowHordeSettings()
+{
+    int perPlayer = GetZombiesPerPlayer();
+
+    if (perPlayer > 0)
+    {
+        MessagePlayers("Horde Settings Max", perPlayer, true);
+    }
+    else
+    {
+        MessagePlayers("Horde Settings Wave", RoundToNearest(g_cvWaveInterval.FloatValue), true);
     }
 }

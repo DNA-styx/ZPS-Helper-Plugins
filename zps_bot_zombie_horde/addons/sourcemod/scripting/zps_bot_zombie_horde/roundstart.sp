@@ -19,38 +19,60 @@ Action Timer_HordeRoundStart(Handle timer)
 
     g_bRoundStarted = true;
 
-    if (ApplyQuota(1, target) && g_cvDebug.BoolValue)
+    if (ApplyQuota("normal", target) && g_cvDebug.BoolValue)
     {
-        LogMessage("[Bot Zombie Horde] Round start. Survivors: %d. Quota target: %d.",
+        LogMessage("[Bot Zombie Horde] Round start. Survivors: %d. Quota: %d.",
             humanSurvivorCount, target);
     }
 
     ClampQuotaToCap();
 
+    ShowHordeSettings();
+
     float freeze = GetFreezeDuration();
     delete g_hFreezeWarningTimer;
     delete g_hWaveDelayTimer;
+    delete g_hPrepareTimer;
 
+    // Later centre messages wait until the settings message has been read.
     if (freeze <= 0.0)
     {
-        g_hWaveDelayTimer = CreateTimer(0.1, Timer_HordeWaveBegin, _, TIMER_FLAG_NO_MAPCHANGE);
+        g_hWaveDelayTimer = CreateTimer(SETTINGS_MESSAGE_TIME, Timer_HordeWaveBegin, _, TIMER_FLAG_NO_MAPCHANGE);
         return Plugin_Handled;
-    }
-
-    if (humanSurvivorCount > 0)
-    {
-        MessagePlayers("Horde Prepare", RoundToNearest(freeze));
     }
 
     StartFreezePoll(freeze);
 
+    if (humanSurvivorCount > 0 && freeze > SETTINGS_MESSAGE_TIME)
+    {
+        g_hPrepareTimer = CreateTimer(SETTINGS_MESSAGE_TIME, Timer_HordePrepare, _, TIMER_FLAG_NO_MAPCHANGE);
+    }
+
     float warnDelay = freeze - g_cvUnfreezeWarningSeconds.FloatValue;
-    if (warnDelay > 0.0)
+    if (warnDelay > SETTINGS_MESSAGE_TIME)
     {
         g_hFreezeWarningTimer = CreateTimer(warnDelay, Timer_UnfreezeWarning, _, TIMER_FLAG_NO_MAPCHANGE);
     }
 
     g_hWaveDelayTimer = CreateTimer(freeze, Timer_HordeWaveBegin, _, TIMER_FLAG_NO_MAPCHANGE);
+
+    return Plugin_Handled;
+}
+
+Action Timer_HordePrepare(Handle timer)
+{
+    g_hPrepareTimer = null;
+
+    if (!g_bMapEnabled || !g_cvEnabled.BoolValue)
+    {
+        return Plugin_Handled;
+    }
+
+    int remaining = RoundToNearest(g_fFreezeEndTime - GetGameTime());
+    if (remaining > 0)
+    {
+        MessagePlayers("Horde Prepare", remaining);
+    }
 
     return Plugin_Handled;
 }

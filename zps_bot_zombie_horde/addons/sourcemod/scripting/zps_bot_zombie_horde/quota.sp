@@ -1,16 +1,16 @@
-bool ApplyQuota(int fixedValue, int target)
+bool ApplyQuota(const char[] mode, int quota)
 {
-    ConVar cvFixed = FindConVar("sm_navbot_quota_fixed");
-    ConVar cvTarget = FindConVar("sm_navbot_quota_target");
+    ConVar cvMode = FindConVar("sm_navbot_quota_mode");
+    ConVar cvQuota = FindConVar("sm_navbot_quota");
 
-    if (cvFixed == null || cvTarget == null)
+    if (cvMode == null || cvQuota == null)
     {
-        LogError("[Bot Zombie Horde] sm_navbot_quota_fixed/target not found, skipping.");
+        LogError("[Bot Zombie Horde] sm_navbot_quota_mode/sm_navbot_quota not found, skipping.");
         return false;
     }
 
-    cvFixed.SetInt(fixedValue);
-    cvTarget.SetInt(target);
+    cvMode.SetString(mode);
+    cvQuota.SetInt(quota);
     return true;
 }
 
@@ -22,16 +22,16 @@ Action Timer_HordeWave(Handle timer)
         return Plugin_Stop;
     }
 
-    ConVar cvTarget = FindConVar("sm_navbot_quota_target");
-    if (cvTarget == null)
+    ConVar cvQuota = FindConVar("sm_navbot_quota");
+    if (cvQuota == null)
     {
-        LogError("[Bot Zombie Horde] sm_navbot_quota_target not found, stopping wave timer.");
+        LogError("[Bot Zombie Horde] sm_navbot_quota not found, stopping wave timer.");
         g_hWaveTimer = null;
         return Plugin_Stop;
     }
 
     int humanSurvivorCount = CountHumanSurvivors();
-    int oldTarget = cvTarget.IntValue;
+    int oldTarget = cvQuota.IntValue;
     int cap = GetZombieCap();
 
     int newTarget = oldTarget + humanSurvivorCount;
@@ -42,7 +42,7 @@ Action Timer_HordeWave(Handle timer)
 
     if (newTarget != oldTarget)
     {
-        cvTarget.SetInt(newTarget);
+        cvQuota.SetInt(newTarget);
 
         if (newTarget > oldTarget)
         {
@@ -51,7 +51,7 @@ Action Timer_HordeWave(Handle timer)
 
         if (g_cvDebug.BoolValue)
         {
-            LogMessage("[Bot Zombie Horde] Wave. Survivors: %d. Cap: %d. Quota target: %d -> %d.",
+            LogMessage("[Bot Zombie Horde] Wave. Survivors: %d. Cap: %d. Quota: %d -> %d.",
                 humanSurvivorCount, cap, oldTarget, newTarget);
         }
     }
@@ -60,7 +60,7 @@ Action Timer_HordeWave(Handle timer)
     return Plugin_Continue;
 }
 
-// Counts players, spectators and SourceTV, and keeps one slot free.
+// Counts players, spectators and SourceTV. The quota plugin always keeps 2 slots free.
 int GetBotCap()
 {
     int others = 0;
@@ -80,32 +80,40 @@ int GetBotCap()
         others++;
     }
 
-    int cap = MaxClients - 1 - others;
+    int cap = MaxClients - 2 - others;
     return (cap < 0) ? 0 : cap;
 }
 
 // Free-slot cap, further limited by zombies per real survivor when set.
-// Never below the starting 2, so the round can still run.
+// Real zombie players count towards that limit.
 int GetZombieCap()
 {
     int cap = GetBotCap();
     int perPlayer = GetZombiesPerPlayer();
 
-    if (perPlayer > 0)
+    if (perPlayer <= 0)
     {
-        int playerCap = perPlayer * CountHumanSurvivors();
-        if (playerCap < 2)
-        {
-            playerCap = 2;
-        }
+        return cap;
+    }
 
-        if (playerCap < cap)
+    int survivors = CountHumanSurvivors();
+    int playerCap;
+
+    if (survivors == 0)
+    {
+        // Quota 0 would kick the spared survivor bot and end the round.
+        playerCap = 2;
+    }
+    else
+    {
+        playerCap = perPlayer * survivors - CountHumanZombies();
+        if (playerCap < 0)
         {
-            cap = playerCap;
+            playerCap = 0;
         }
     }
 
-    return cap;
+    return (playerCap < cap) ? playerCap : cap;
 }
 
 void ClampQuotaToCap()
@@ -115,24 +123,31 @@ void ClampQuotaToCap()
         return;
     }
 
-    ConVar cvFixed = FindConVar("sm_navbot_quota_fixed");
-    ConVar cvTarget = FindConVar("sm_navbot_quota_target");
+    ConVar cvMode = FindConVar("sm_navbot_quota_mode");
+    ConVar cvQuota = FindConVar("sm_navbot_quota");
 
-    // Only fixed mode counts bots alone; leave normal fill mode untouched.
-    if (cvFixed == null || cvTarget == null || cvFixed.IntValue != 1)
+    if (cvMode == null || cvQuota == null)
+    {
+        return;
+    }
+
+    // Only normal mode counts bots alone; leave fill/match untouched.
+    char mode[16];
+    cvMode.GetString(mode, sizeof(mode));
+    if (!StrEqual(mode, "normal", false))
     {
         return;
     }
 
     int cap = GetZombieCap();
-    if (cvTarget.IntValue > cap)
+    if (cvQuota.IntValue > cap)
     {
         if (g_cvDebug.BoolValue)
         {
-            LogMessage("[Bot Zombie Horde] Quota target lowered %d -> %d.",
-                cvTarget.IntValue, cap);
+            LogMessage("[Bot Zombie Horde] Quota lowered %d -> %d.",
+                cvQuota.IntValue, cap);
         }
 
-        cvTarget.SetInt(cap);
+        cvQuota.SetInt(cap);
     }
 }

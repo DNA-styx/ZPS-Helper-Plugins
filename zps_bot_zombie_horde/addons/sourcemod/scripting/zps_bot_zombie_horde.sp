@@ -1,7 +1,7 @@
 /**
  * ZPS Bot Zombie Horde
  * Author: Claude.ai guided by DNA.styx
- * Ramps NavBot zombie population over time via sm_navbot_quota_target on configured maps.
+ * Ramps NavBot zombie population over time via sm_navbot_quota on configured maps.
  */
 
 #pragma semicolon 1
@@ -12,13 +12,14 @@
 #include <sdkhooks>
 #include <navbot>
 
-#define PLUGIN_VERSION      "0.17.0"
+#define PLUGIN_VERSION      "0.20.0"
 
 #define TEAM_SURVIVOR       2
 #define TEAM_ZOMBIE         3
 
 #define ROUND_START_DELAY   12.0
 #define FREEZE_POLL_INTERVAL 1.0
+#define SETTINGS_MESSAGE_TIME 5.0
 
 ConVar g_cvVersion;
 ConVar g_cvEnabled;
@@ -26,8 +27,6 @@ ConVar g_cvDebug;
 ConVar g_cvHordeSkillLevel;
 ConVar g_cvDefaultSkillLevel;
 ConVar g_cvWaveInterval;
-ConVar g_cvDefaultQuotaFixed;
-ConVar g_cvDefaultQuotaTarget;
 ConVar g_cvFreezeDuration;
 ConVar g_cvUnfreezeWarningSeconds;
 ConVar g_cvBotHoldDuration;
@@ -39,6 +38,7 @@ Handle g_hWaveTimer;
 Handle g_hWaveDelayTimer;
 Handle g_hFreezeTimer;
 Handle g_hFreezeWarningTimer;
+Handle g_hPrepareTimer;
 Handle g_hBotHoldTimer;
 bool   g_bMapEnabled;
 bool   g_bRoundStarted;
@@ -117,18 +117,6 @@ public void OnPluginStart()
         FCVAR_PROTECTED, true, 1.0
     );
 
-    g_cvDefaultQuotaFixed = CreateConVar(
-        "zps_bot_zombie_horde_default_quota_fixed", "0",
-        "sm_navbot_quota_fixed value to restore on non-horde maps.",
-        FCVAR_PROTECTED, true, 0.0, true, 1.0
-    );
-
-    g_cvDefaultQuotaTarget = CreateConVar(
-        "zps_bot_zombie_horde_default_quota_target", "-1",
-        "sm_navbot_quota_target value to restore on non-horde maps.",
-        FCVAR_PROTECTED
-    );
-
     g_cvFreezeDuration = CreateConVar(
         "zps_bot_zombie_horde_freeze_duration", "30.0",
         "Seconds zombies stand still after round start. 0 = no freeze.",
@@ -172,19 +160,16 @@ public void OnMapStart()
     g_hWaveDelayTimer = null;
     g_hFreezeTimer = null;
     g_hFreezeWarningTimer = null;
+    g_hPrepareTimer = null;
     g_hBotHoldTimer = null;
 
     // Game time restarts each map; a stale end time would freeze players.
     g_fFreezeEndTime = 0.0;
     g_bRoundStarted = false;
 
+    // The quota plugin's own cfg restores its settings on every map change.
     g_bMapEnabled = LoadMapSettings();
     ApplyNavBotSkillLevel();
-
-    if (!g_bMapEnabled)
-    {
-        ApplyQuota(g_cvDefaultQuotaFixed.IntValue, g_cvDefaultQuotaTarget.IntValue);
-    }
 
     StartBotHold();
 }
@@ -200,13 +185,7 @@ public void OnClientPutInServer(int client)
     ClampQuotaToCap();
 }
 
-public void OnPluginEnd()
-{
-    // SourceMod frees plugin timers on unload; deleting here can hit freed handles.
-    ApplyQuota(g_cvDefaultQuotaFixed.IntValue, g_cvDefaultQuotaTarget.IntValue);
-}
-
-// Same-map use only. Never call from OnMapStart or OnPluginEnd.
+// Same-map use only. Never call from OnMapStart.
 void ClearHordeTimers()
 {
     delete g_hRoundTimer;
@@ -214,6 +193,7 @@ void ClearHordeTimers()
     delete g_hWaveDelayTimer;
     delete g_hFreezeTimer;
     delete g_hFreezeWarningTimer;
+    delete g_hPrepareTimer;
 }
 
 void Event_ClientSound(Event event, const char[] name, bool dontBroadcast)
@@ -258,12 +238,26 @@ void Event_PlayerTeam(Event event, const char[] name, bool dontBroadcast)
         return;
     }
 
-    if (event.GetInt("team") != TEAM_SURVIVOR)
+    int team = event.GetInt("team");
+
+    // Joined or killed: re-apply the cap once the team change has applied.
+    if (team == TEAM_ZOMBIE)
+    {
+        RequestFrame(Frame_ClampQuota);
+        return;
+    }
+
+    if (team != TEAM_SURVIVOR)
     {
         return;
     }
 
     KillSurvivorBots();
+}
+
+void Frame_ClampQuota()
+{
+    ClampQuotaToCap();
 }
 
 void OnBotSpawnPost(int client)

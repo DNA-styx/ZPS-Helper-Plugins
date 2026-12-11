@@ -19,4 +19,14 @@
 		"#format"	"{1:d}"
 		"en"	"More zombies have arrived! ({1} now hunting)"
 	}
+	"Horde Settings Max"
+	{
+		"#format"	"{1:d}"
+		"en"	"Max {1} zombie bots per survivor"
+	}
+	"Horde Settings Wave"
+	{
+		"#format"	"{1:d}"
+		"en"	"One new zombie bot is added per survivor every {1} seconds"
+	}
 }
