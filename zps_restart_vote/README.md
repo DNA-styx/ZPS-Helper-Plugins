@@ -2,13 +2,13 @@
 
 Players vote in chat to end the current round as a stalemate. SourceMod replacement for the AngelScript "Restart Round Vote" plugin.
 
-**Version:** 0.1.1
+**Version:** 0.1.4
 **Author:** Claude.ai guided by DNA.styx
+**Requires:** SourceMod 1.12+, SDK Tools
 
 ## Credits
 
 Based on the AngelScript plugin [Restart Round Vote / 重启回合投票](https://steamcommunity.com/sharedfiles/filedetails/?id=3749397608) by [deliciouslunch7](https://steamcommunity.com/profiles/76561199746396757/myworkshopfiles/?appid=17500).
-**Requires:** SourceMod 1.12+, SDK Tools
 
 ## Installation
 
@@ -25,14 +25,10 @@ Type `!restart`, `/restart`, `!r` or `/r` in chat. When enough human players hav
 
 | ConVar | Default | Description |
 |---|---|---|
-| `zps_restart_vote_percentage` | `50` | Percentage of human players needed (minimum 1 vote). |
+| `zps_restart_vote_percentage` | `50` | Percentage of human players needed (rounded up, minimum 1 vote). |
 | `zps_restart_vote_countdown` | `15` | Seconds between the vote passing and the round ending. |
 | `zps_restart_vote_waittime` | `30` | Seconds after the round goes live during which voting is blocked. |
 | `zps_restart_vote_debug` | `0` | Log detail to `logs/zps_restart_vote.log`. |
-
-## Admin command
-
-`sm_restartvote_test` (root) calls the stalemate immediately, bypassing the vote. Used to confirm the win-state value.
 
 ## Notes
 

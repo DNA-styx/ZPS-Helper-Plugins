@@ -4,7 +4,7 @@
 #include <sourcemod>
 #include <sdktools>
 
-#define PLUGIN_VERSION "0.1.2"
+#define PLUGIN_VERSION "0.1.4"
 
 /* SourceMod port of the AngelScript plugin "Restart Round Vote / 重启回合投票"
  * by deliciouslunch7:
@@ -65,8 +65,6 @@ public void OnPluginStart()
 
 	AddCommandListener(Command_Say, "say");
 	AddCommandListener(Command_Say, "say_team");
-
-	RegAdminCmd("sm_restartvote_test", Command_Test, ADMFLAG_ROOT, "Force SetWinState(stalemate) immediately, bypassing the vote.");
 
 	HookEvent("clientsound", Event_ClientSound);
 }
@@ -254,7 +252,7 @@ int RequiredVotes()
 		}
 	}
 
-	int required = RoundToFloor(float(humans) * g_cvPercentage.FloatValue / 100.0);
+	int required = RoundToCeil(float(humans) * g_cvPercentage.FloatValue / 100.0);
 	return (required < 1) ? 1 : required;
 }
 
@@ -361,14 +359,6 @@ void ForceStalemate()
 	LogToFileEx(g_sLogPath, "Restart vote passed. SetWinState(%d) called.", WINSTATE_STALEMATE);
 
 	ResetVotes();
-}
-
-public Action Command_Test(int client, int args)
-{
-	LogToFileEx(g_sLogPath, "%L ran sm_restartvote_test. Calling SetWinState(%d).", client, WINSTATE_STALEMATE);
-	SDKCall(g_hSetWinState, 0, WINSTATE_STALEMATE);
-	ReplyToCommand(client, "[SM] SetWinState(%d) called. Check the plugin log for the round end sound.", WINSTATE_STALEMATE);
-	return Plugin_Handled;
 }
 
 void DebugLog(const char[] format, any ...)
