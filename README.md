@@ -50,6 +50,12 @@ Each plugin lives in its own folder with an `addons/sourcemod/` layout that mirr
 | [zps_navbot_voice_response](zps_navbot_voice_response) | **NavBot.** Bots respond to the "Follow me", "Need weapon", and "Need ammo" voice commands. |
 | [zps_navbot_zombie_skills](zps_navbot_zombie_skills) | **NavBot.** Carrier zombie bots use the Spot skill. |
 
+## Map Fixes
+
+| Folder | Description |
+|---|---|
+| [zps_stripper_configs](zps_stripper_configs) | Stripper:Source map configs that fix entities on specific maps. |
+
 ## Installation
 
 1. Download or clone the repository.
