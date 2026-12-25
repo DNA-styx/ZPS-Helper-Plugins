@@ -1,9 +1,9 @@
 /**
  * zps_navbot_crates.sp
- * Version: 0.2.0
+ * Version: 0.3.0
  * Author:  Claude.ai guided by DNA.styx
  *
- * Survivor NavBots opportunistically destroy prop_itemcrate entities they can see.
+ * Survivor NavBots opportunistically destroy item crates (prop_itemcrate, item_item_crate) they can see.
  */
 
 #include <sourcemod>
@@ -13,7 +13,7 @@
 #pragma semicolon 1
 #pragma newdecls required
 
-#define PLUGIN_VERSION "0.2.0"
+#define PLUGIN_VERSION "0.3.0"
 #define ZPS_TEAM_SURVIVORS 2
 #define ASSIGN_GRACE_TIME 2.0
 
@@ -31,19 +31,19 @@ public Plugin myinfo =
 {
 	name        = "ZPS NavBot Crates",
 	author      = "Claude.ai guided by DNA.styx",
-	description = "Survivor NavBots destroy prop_itemcrate entities they can see",
+	description = "Survivor NavBots destroy item crates they can see",
 	version     = PLUGIN_VERSION,
 	url         = ""
 };
 
 public void OnPluginStart()
 {
-	g_cvEnabled  = CreateConVar("sm_navbot_crates_enabled", "1", "Enable survivor NavBots destroying nearby visible prop_itemcrate entities.", _, true, 0.0, true, 1.0);
+	g_cvEnabled  = CreateConVar("sm_navbot_crates_enabled", "1", "Enable survivor NavBots destroying nearby visible item crates.", _, true, 0.0, true, 1.0);
 	g_cvRadius   = CreateConVar("sm_navbot_crates_radius", "512.0", "Maximum distance from a bot to a crate for it to be targeted.", _, true, 64.0);
 	g_cvInterval = CreateConVar("sm_navbot_crates_interval", "1.0", "Seconds between crate scans. Applied on map change.", _, true, 0.2);
 	g_cvTimeout  = CreateConVar("sm_navbot_crates_timeout", "15.0", "Seconds before a bot gives up on its crate.", _, true, 1.0);
 
-	RegAdminCmd("sm_crate_test", Command_CrateTest, ADMFLAG_ROOT, "Send the nearest survivor NavBot to destroy the prop_itemcrate you are aiming at.");
+	RegAdminCmd("sm_crate_test", Command_CrateTest, ADMFLAG_ROOT, "Send the nearest survivor NavBot to destroy the item crate you are aiming at.");
 
 	ClearAllAssignments();
 	StartPollTimer();
@@ -156,6 +156,13 @@ public Action Timer_Poll(Handle timer)
 		crates[crateCount++] = ent;
 	}
 
+	ent = -1;
+
+	while ((ent = FindEntityByClassname(ent, "item_item_crate")) != -1 && crateCount < sizeof(crates))
+	{
+		crates[crateCount++] = ent;
+	}
+
 	float radius = g_cvRadius.FloatValue;
 
 	for (int client = 1; client <= MaxClients; client++)
@@ -250,9 +257,9 @@ public Action Command_CrateTest(int client, int args)
 	char classname[64];
 	GetEntityClassname(crate, classname, sizeof(classname));
 
-	if (!StrEqual(classname, "prop_itemcrate"))
+	if (!StrEqual(classname, "prop_itemcrate") && !StrEqual(classname, "item_item_crate"))
 	{
-		ReplyToCommand(client, "[Crates] Aim target is %s, not prop_itemcrate.", classname);
+		ReplyToCommand(client, "[Crates] Aim target is %s, not an item crate.", classname);
 		return Plugin_Handled;
 	}
 
@@ -291,6 +298,6 @@ public Action Command_CrateTest(int client, int args)
 	g_iCrateRef[bestBot] = EntIndexToEntRef(crate);
 	g_fAssignTime[bestBot] = GetGameTime();
 
-	ReplyToCommand(client, "[Crates] Sent %N to destroy prop_itemcrate %i (%.1f units away).", bestBot, crate, bestDist);
+	ReplyToCommand(client, "[Crates] Sent %N to destroy %s %i (%.1f units away).", bestBot, classname, crate, bestDist);
 	return Plugin_Handled;
 }

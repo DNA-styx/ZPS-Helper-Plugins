@@ -1,6 +1,6 @@
 # ZPS NavBot Crates
 
-NavBot survivor bots break any supply crates (`prop_itemcrate`) they can see nearby.
+NavBot survivor bots break any supply crates (`prop_itemcrate` and `item_item_crate`) they can see nearby.
 
 ## Requirements
 
