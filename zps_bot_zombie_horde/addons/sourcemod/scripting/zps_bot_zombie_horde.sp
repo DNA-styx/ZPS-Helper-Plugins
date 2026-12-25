@@ -12,13 +12,14 @@
 #include <sdkhooks>
 #include <navbot>
 
-#define PLUGIN_VERSION      "0.20.0"
+#define PLUGIN_VERSION      "0.27.0"
 
 #define TEAM_SURVIVOR       2
 #define TEAM_ZOMBIE         3
 
 #define ROUND_START_DELAY   12.0
 #define FREEZE_POLL_INTERVAL 1.0
+#define SURVIVAL_ZOMBIE_LIVES 999
 #define SETTINGS_MESSAGE_TIME 5.0
 
 ConVar g_cvVersion;
@@ -31,6 +32,7 @@ ConVar g_cvFreezeDuration;
 ConVar g_cvUnfreezeWarningSeconds;
 ConVar g_cvBotHoldDuration;
 ConVar g_cvZombiesPerPlayer;
+ConVar g_cvRoundTime;
 ConVar g_cvNavBotSkillLevel;
 
 Handle g_hRoundTimer;
@@ -40,7 +42,10 @@ Handle g_hFreezeTimer;
 Handle g_hFreezeWarningTimer;
 Handle g_hPrepareTimer;
 Handle g_hBotHoldTimer;
+Handle g_hTimeWarn5Timer;
+Handle g_hTimeWarn1Timer;
 bool   g_bMapEnabled;
+bool   g_bSurvivalMap;
 bool   g_bRoundStarted;
 bool   g_bFrozenThisRound[MAXPLAYERS + 1];
 float  g_fFreezeEndTime;
@@ -50,6 +55,7 @@ float  g_fBotHoldEndTime;
 // Per-map overrides from the map config; -1 = use the cvar.
 float  g_fMapFreezeDuration = -1.0;
 int    g_iMapZombiesPerPlayer = -1;
+int    g_iMapRoundTime = -1;
 
 #include "zps_bot_zombie_horde/util.sp"
 #include "zps_bot_zombie_horde/quota.sp"
@@ -141,6 +147,12 @@ public void OnPluginStart()
         FCVAR_PROTECTED, true, 0.0
     );
 
+    g_cvRoundTime = CreateConVar(
+        "zps_bot_zombie_horde_round_time", "600",
+        "Round time in seconds on zps_ survival maps, set at round start. 0 = map default.",
+        FCVAR_PROTECTED, true, 0.0
+    );
+
     AutoExecConfig(true, "zps_bot_zombie_horde");
     g_cvVersion.SetString(PLUGIN_VERSION);
 
@@ -162,6 +174,8 @@ public void OnMapStart()
     g_hFreezeWarningTimer = null;
     g_hPrepareTimer = null;
     g_hBotHoldTimer = null;
+    g_hTimeWarn5Timer = null;
+    g_hTimeWarn1Timer = null;
 
     // Game time restarts each map; a stale end time would freeze players.
     g_fFreezeEndTime = 0.0;
@@ -169,6 +183,7 @@ public void OnMapStart()
 
     // The quota plugin's own cfg restores its settings on every map change.
     g_bMapEnabled = LoadMapSettings();
+    g_bSurvivalMap = IsSurvivalMap();
     ApplyNavBotSkillLevel();
 
     StartBotHold();
@@ -194,6 +209,8 @@ void ClearHordeTimers()
     delete g_hFreezeTimer;
     delete g_hFreezeWarningTimer;
     delete g_hPrepareTimer;
+    delete g_hTimeWarn5Timer;
+    delete g_hTimeWarn1Timer;
 }
 
 void Event_ClientSound(Event event, const char[] name, bool dontBroadcast)
@@ -209,6 +226,12 @@ void Event_ClientSound(Event event, const char[] name, bool dontBroadcast)
     // Covers Round_End.Human, Round_End.Zombie and Round_End.Stalemate.
     if (StrContains(sound, "Round_End", false) != -1)
     {
+        // Fires once per client; only the first one sees the round as live.
+        if (g_bRoundStarted)
+        {
+            LogSurvivalState(sound);
+        }
+
         g_bRoundStarted = false;
         return;
     }

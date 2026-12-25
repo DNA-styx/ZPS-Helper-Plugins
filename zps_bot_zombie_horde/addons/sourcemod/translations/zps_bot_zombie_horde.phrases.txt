@@ -29,4 +29,17 @@
 		"#format"	"{1:d}"
 		"en"	"One new zombie bot is added per survivor every {1} seconds"
 	}
+	"Horde Survive"
+	{
+		"#format"	"{1:d}"
+		"en"	"Survive {1} minutes to win!"
+	}
+	"Horde Five Minutes Left"
+	{
+		"en"	"5 minutes left to survive!"
+	}
+	"Horde One Minute Left"
+	{
+		"en"	"1 minute left to survive!"
+	}
 }

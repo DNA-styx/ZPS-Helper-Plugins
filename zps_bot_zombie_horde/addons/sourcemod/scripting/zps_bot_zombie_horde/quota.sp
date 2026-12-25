@@ -30,6 +30,9 @@ Action Timer_HordeWave(Handle timer)
         return Plugin_Stop;
     }
 
+    LogSurvivalState("Wave");
+    TopUpZombieLives();
+
     int humanSurvivorCount = CountHumanSurvivors();
     int oldTarget = cvQuota.IntValue;
     int cap = GetZombieCap();
@@ -149,5 +152,49 @@ void ClampQuotaToCap()
         }
 
         cvQuota.SetInt(cap);
+    }
+}
+
+// Kicks NavBots above the quota straight away instead of waiting for the quota plugin.
+// The spared survivor bot is kept.
+void KickExtraBots()
+{
+    ConVar cvQuota = FindConVar("sm_navbot_quota");
+    if (cvQuota == null)
+    {
+        return;
+    }
+
+    int bots[MAXPLAYERS + 1];
+    int botCount = 0;
+    int kept = 0;
+
+    for (int client = 1; client <= MaxClients; client++)
+    {
+        if (!IsClientInGame(client) || !NavBotManager.IsNavBot(client))
+        {
+            continue;
+        }
+
+        if (GetClientTeam(client) == TEAM_SURVIVOR && IsPlayerAlive(client))
+        {
+            kept++;
+            continue;
+        }
+
+        bots[botCount] = client;
+        botCount++;
+    }
+
+    int extra = kept + botCount - cvQuota.IntValue;
+
+    for (int i = 0; i < extra && i < botCount; i++)
+    {
+        KickClient(bots[i], "Horde round start");
+    }
+
+    if (extra > 0 && g_cvDebug.BoolValue)
+    {
+        LogMessage("[Bot Zombie Horde] Kicked %d extra bot(s).", (extra < botCount) ? extra : botCount);
     }
 }

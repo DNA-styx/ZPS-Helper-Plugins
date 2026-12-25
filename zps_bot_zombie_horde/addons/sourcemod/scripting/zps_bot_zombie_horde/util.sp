@@ -3,6 +3,7 @@ bool LoadMapSettings()
 {
     g_fMapFreezeDuration = -1.0;
     g_iMapZombiesPerPlayer = -1;
+    g_iMapRoundTime = -1;
 
     char mapName[64];
     GetCurrentMap(mapName, sizeof(mapName));
@@ -27,6 +28,7 @@ bool LoadMapSettings()
             enabled = true;
             g_fMapFreezeDuration = kv.GetFloat("freeze", -1.0);
             g_iMapZombiesPerPlayer = kv.GetNum("zombies_per_player", -1);
+            g_iMapRoundTime = kv.GetNum("round_time", -1);
         }
         else
         {
@@ -36,6 +38,108 @@ bool LoadMapSettings()
 
     delete kv;
     return enabled;
+}
+
+// Survival maps are named zps_*.
+bool IsSurvivalMap()
+{
+    char mapName[64];
+    GetCurrentMap(mapName, sizeof(mapName));
+    GetMapDisplayName(mapName, mapName, sizeof(mapName));
+
+    return StrContains(mapName, "zps_", false) == 0;
+}
+
+// Debug only. Property names are the ones ZPSUTIL (xerox8521) uses.
+void LogSurvivalState(const char[] where)
+{
+    if (!g_bSurvivalMap || !g_cvDebug.BoolValue)
+    {
+        return;
+    }
+
+    float now = GetGameTime();
+    float roundTime = GameRules_GetPropFloat("m_flRoundTime");
+
+    LogMessage("[Bot Zombie Horde] %s. Zombie lives: %d. Round time end: %.1f, now: %.1f, remaining: %.1f.",
+        where, GameRules_GetProp("m_iZombieLives"), roundTime, now, roundTime - now);
+}
+
+// Survival maps: lots of zombie lives and a set round time (properties from ZPSUTIL by xerox8521).
+void ApplySurvivalSettings()
+{
+    if (!g_bSurvivalMap)
+    {
+        return;
+    }
+
+    TopUpZombieLives();
+
+    int roundTime = GetSurvivalRoundTime();
+
+    if (roundTime > 0)
+    {
+        GameRules_SetPropFloat("m_flRoundTime", GetGameTime() + float(roundTime));
+    }
+
+    LogSurvivalState("Survival settings applied");
+}
+
+int GetSurvivalRoundTime()
+{
+    return (g_iMapRoundTime >= 0) ? g_iMapRoundTime : g_cvRoundTime.IntValue;
+}
+
+void TopUpZombieLives()
+{
+    if (g_bSurvivalMap)
+    {
+        GameRules_SetProp("m_iZombieLives", SURVIVAL_ZOMBIE_LIVES);
+    }
+}
+
+// Shows the time to survive and schedules the 5 and 1 minute warnings.
+void ShowSurvivalTime()
+{
+    if (!g_bSurvivalMap)
+    {
+        return;
+    }
+
+    float remaining = GameRules_GetPropFloat("m_flRoundTime") - GetGameTime();
+
+    if (remaining <= 0.0 || remaining > 86400.0)
+    {
+        return;
+    }
+
+    MessagePlayers("Horde Survive", RoundToNearest(remaining / 60.0), true);
+
+    if (remaining > 300.0)
+    {
+        g_hTimeWarn5Timer = CreateTimer(remaining - 300.0, Timer_TimeWarn5, _, TIMER_FLAG_NO_MAPCHANGE);
+    }
+
+    if (remaining > 60.0)
+    {
+        g_hTimeWarn1Timer = CreateTimer(remaining - 60.0, Timer_TimeWarn1, _, TIMER_FLAG_NO_MAPCHANGE);
+    }
+}
+
+Action Timer_TimeWarn5(Handle timer)
+{
+    g_hTimeWarn5Timer = null;
+    MessagePlayers("Horde Five Minutes Left", -1, true);
+    LogSurvivalState("5 minute warning");
+    return Plugin_Stop;
+}
+
+Action Timer_TimeWarn1(Handle timer)
+{
+    g_hTimeWarn1Timer = null;
+    MessagePlayers("Horde One Minute Left", -1, true);
+    LogSurvivalState("1 minute warning");
+    return Plugin_Stop;
 }
 
 float GetFreezeDuration()

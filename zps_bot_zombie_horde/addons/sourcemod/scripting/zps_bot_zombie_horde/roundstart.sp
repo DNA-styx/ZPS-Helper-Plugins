@@ -26,8 +26,13 @@ Action Timer_HordeRoundStart(Handle timer)
     }
 
     ClampQuotaToCap();
+    KickExtraBots();
+
+    LogSurvivalState("Round start");
+    ApplySurvivalSettings();
 
     ShowHordeSettings();
+    ShowSurvivalTime();
 
     float freeze = GetFreezeDuration();
     delete g_hFreezeWarningTimer;
