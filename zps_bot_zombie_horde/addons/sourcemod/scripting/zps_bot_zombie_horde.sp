@@ -12,7 +12,7 @@
 #include <sdkhooks>
 #include <navbot>
 
-#define PLUGIN_VERSION      "0.27.0"
+#define PLUGIN_VERSION      "0.28.0"
 
 #define TEAM_SURVIVOR       2
 #define TEAM_ZOMBIE         3
@@ -187,6 +187,22 @@ public void OnMapStart()
     ApplyNavBotSkillLevel();
 
     StartBotHold();
+}
+
+// Runs after AutoExecConfig, so the volunteer plugin's cfg can't undo it.
+// On other maps that cfg restores its own value on the map change.
+public void OnConfigsExecuted()
+{
+    if (!g_bMapEnabled || !g_cvEnabled.BoolValue)
+    {
+        return;
+    }
+
+    ConVar cvVolunteerMax = FindConVar("zps_bot_volunteer_zombie_maxplayers");
+    if (cvVolunteerMax != null)
+    {
+        cvVolunteerMax.SetInt(0);
+    }
 }
 
 public void OnClientPutInServer(int client)

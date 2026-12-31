@@ -4,6 +4,8 @@ Ramps the NavBot zombie bot count in waves on listed maps. Zombies are frozen br
 
 On survival maps (names starting with `zps_`) the plugin also sets zombie lives to 999 and sets the round time at round start. When the time runs out, the survivors win.
 
+On horde maps it also sets `zps_bot_volunteer_zombie_maxplayers` to `0`, so zombies volunteer whatever the player count. On other maps the volunteer plugin's own cfg restores its value.
+
 ## Requirements
 
 - SourceMod
