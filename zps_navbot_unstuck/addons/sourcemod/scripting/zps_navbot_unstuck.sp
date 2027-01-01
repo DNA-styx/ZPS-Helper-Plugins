@@ -5,18 +5,24 @@
 #pragma newdecls required
 #pragma semicolon 1
 
-#define PLUGIN_VERSION "0.3.2"
+#define PLUGIN_VERSION "0.4.1"
 
 #define STAGE_NONE 0
 #define STAGE_SIDESTEP 1
 #define STAGE_CROUCH 2
 #define STAGE_CROUCHJUMP 3
+#define STAGE_HEIGHT 4
+
+#define OBSTACLE_NONE 0
+#define OBSTACLE_JUMP 1
+#define OBSTACLE_CROUCH 2
+#define OBSTACLE_FULL 3
 
 public Plugin myinfo =
 {
 	name = "ZPS NavBot Unstuck",
 	author = "Claude.ai guided by DNA.styx",
-	description = "Makes stuck survivor and zombie NavBots sidestep, crouch and jump to get past props.",
+	description = "Makes stuck survivor and zombie NavBots jump, crouch and sidestep to get past props.",
 	version = PLUGIN_VERSION,
 	url = "https://github.com/DNA-styx/ZPS-Helper-Plugins"
 };
@@ -37,14 +43,22 @@ ConVar cvar_crouch_count = null;
 ConVar cvar_crouchjump_count = null;
 ConVar cvar_sidestep_duration = null;
 ConVar cvar_crouch_duration = null;
+ConVar cvar_height_count = null;
+ConVar cvar_height_range = null;
 ConVar cvar_log_range = null;
 ConVar cvar_debug = null;
 char g_logfile[PLATFORM_MAX_PATH];
+
+// Heights above the feet sampled by the obstacle check.
+// 20 is above step height, 34 is the top of the crouched hull, 68 is just under the standing head.
+float g_sampleHeights[4] = { 20.0, 34.0, 50.0, 68.0 };
 
 // Per bot state, reset when a new stuck sequence starts (count 1).
 int g_stage[MAXPLAYERS + 1];
 int g_side[MAXPLAYERS + 1];
 int g_lastCount[MAXPLAYERS + 1];
+int g_class[MAXPLAYERS + 1];
+int g_stageClass[MAXPLAYERS + 1];
 int g_team[MAXPLAYERS + 1];
 float g_lastEvent[MAXPLAYERS + 1];
 float g_startPos[MAXPLAYERS + 1][3];
@@ -73,6 +87,8 @@ public void OnPluginStart()
 	cvar_crouchjump_count = CreateConVar("sm_navbot_zps_unstuck_crouchjump_count", "8", "Consecutive stuck events before the bot crouch jumps. 0 disables this stage.", _, true, 0.0, true, 60.0);
 	cvar_sidestep_duration = CreateConVar("sm_navbot_zps_unstuck_sidestep_duration", "0.5", "How long in seconds each stuck event keeps the sidestep button held.", _, true, 0.1, true, 3.0);
 	cvar_crouch_duration = CreateConVar("sm_navbot_zps_unstuck_crouch_duration", "1.5", "How long in seconds each stuck event keeps the crouch button held. Stuck events happen once per second.", _, true, 0.25, true, 5.0);
+	cvar_height_count = CreateConVar("sm_navbot_zps_unstuck_height_count", "1", "Consecutive stuck events before the bot checks what blocks it and jumps (low obstacle) or crouches (high obstacle) at once. Replaces the jump and sidestep stage for those bots. 0 disables this check.", _, true, 0.0, true, 60.0);
+	cvar_height_range = CreateConVar("sm_navbot_zps_unstuck_height_range", "48.0", "How far ahead of the bot in units the obstacle check looks.", _, true, 16.0, true, 128.0);
 	cvar_log_range = CreateConVar("sm_navbot_zps_unstuck_log_range", "150.0", "Stage entry log lines include the nearest prop_barricade within this many units. 0 disables the barricade lookup.", _, true, 0.0, true, 1000.0);
 	cvar_debug = CreateConVar("sm_navbot_zps_unstuck_debug", "0", "Logs the action taken for every stuck event. The first event of each stage is always logged.", _, true, 0.0, true, 1.0);
 
@@ -138,6 +154,7 @@ public void OnNavBotStuck(NavBot bot, int count)
 		}
 
 		g_stage[client] = STAGE_NONE;
+		g_class[client] = OBSTACLE_NONE;
 		g_side[client] = GetRandomInt(0, 1);
 	}
 
@@ -159,6 +176,19 @@ public void OnNavBotStuck(NavBot bot, int count)
 		stage = STAGE_SIDESTEP;
 	}
 
+	// Low or high obstacles get the matching action straight away instead of the jump and sidestep stage.
+	int heightAt = cvar_height_count.IntValue;
+
+	if (stage <= STAGE_SIDESTEP && heightAt > 0 && count >= heightAt)
+	{
+		g_class[client] = ClassifyObstacle(bot, client);
+
+		if (g_class[client] == OBSTACLE_JUMP || g_class[client] == OBSTACLE_CROUCH)
+		{
+			stage = STAGE_HEIGHT;
+		}
+	}
+
 	if (stage == STAGE_NONE)
 	{
 		return;
@@ -167,7 +197,9 @@ public void OnNavBotStuck(NavBot bot, int count)
 	char teamname[16];
 	char stagename[24];
 	strcopy(teamname, sizeof(teamname), team == view_as<int>(ZPS_TEAM_SURVIVORS) ? "Survivor" : "Zombie");
-	GetStageName(stage, stagename, sizeof(stagename));
+	GetStageName(stage, g_class[client], stagename, sizeof(stagename));
+	char obstaclename[8];
+	GetObstacleName(g_class[client], obstaclename, sizeof(obstaclename));
 
 	g_lastEvent[client] = GetGameTime();
 	g_lastCount[client] = count;
@@ -181,9 +213,10 @@ public void OnNavBotStuck(NavBot bot, int count)
 		}
 
 		g_stage[client] = stage;
+		g_stageClass[client] = g_class[client];
 		char location[192];
 		DescribeLocation(client, location, sizeof(location));
-		LogToFile(g_logfile, "%s \"%L\" entered stage %i (%s) at stuck event %i %s map=%s", teamname, client, stage, stagename, count, location, g_map);
+		LogToFile(g_logfile, "%s \"%L\" entered stage %i (%s) at stuck event %i %s obstacle=%s map=%s", teamname, client, stage, stagename, count, location, obstaclename, g_map);
 	}
 
 	Address controller = bot.GetPlayerControllerInterface();
@@ -193,8 +226,10 @@ public void OnNavBotStuck(NavBot bot, int count)
 		return;
 	}
 
-	bool crouch = (stage == STAGE_CROUCH || stage == STAGE_CROUCHJUMP);
-	bool jump = (stage == STAGE_SIDESTEP || stage == STAGE_CROUCHJUMP);
+	bool heightCrouch = (stage == STAGE_HEIGHT && g_class[client] == OBSTACLE_CROUCH);
+	bool heightJump = (stage == STAGE_HEIGHT && g_class[client] == OBSTACLE_JUMP);
+	bool crouch = (stage == STAGE_CROUCH || stage == STAGE_CROUCHJUMP || heightCrouch);
+	bool jump = (stage == STAGE_SIDESTEP || stage == STAGE_CROUCHJUMP || heightJump);
 	bool sidestep = (stage == STAGE_SIDESTEP);
 
 	if (crouch)
@@ -224,20 +259,22 @@ public void OnNavBotStuck(NavBot bot, int count)
 			strcopy(sidename, sizeof(sidename), g_side[client] == 0 ? "left" : "right");
 		}
 
-		LogToFile(g_logfile, "%s \"%L\" stuck event %i: stage=%i crouch=%s jump=%s sidestep=%s", teamname, client, count, stage, crouch ? "yes" : "no", jump ? "yes" : "no", sidename);
+		LogToFile(g_logfile, "%s \"%L\" stuck event %i: stage=%i obstacle=%s crouch=%s jump=%s sidestep=%s", teamname, client, count, stage, obstaclename, crouch ? "yes" : "no", jump ? "yes" : "no", sidename);
 	}
 }
 
-void GetStageName(int stage, char[] buffer, int maxlen)
+void GetStageName(int stage, int obstacle, char[] buffer, int maxlen)
 {
 	switch (stage)
 	{
 		case STAGE_SIDESTEP: strcopy(buffer, maxlen, "jump and sidestep");
 		case STAGE_CROUCH: strcopy(buffer, maxlen, "crouch");
 		case STAGE_CROUCHJUMP: strcopy(buffer, maxlen, "crouch jump");
+		case STAGE_HEIGHT: strcopy(buffer, maxlen, obstacle == OBSTACLE_CROUCH ? "height crouch" : "height jump");
 		default: strcopy(buffer, maxlen, "none");
 	}
 }
+
 
 /*
 * Builds the position, nav area and nearest barricade text for the stage entry log line.
@@ -369,7 +406,7 @@ void EndSequence(int client, const char[] outcome)
 	char teamname[16];
 	char stagename[24];
 	strcopy(teamname, sizeof(teamname), g_team[client] == view_as<int>(ZPS_TEAM_SURVIVORS) ? "Survivor" : "Zombie");
-	GetStageName(g_stage[client], stagename, sizeof(stagename));
+	GetStageName(g_stage[client], g_stageClass[client], stagename, sizeof(stagename));
 
 	float moved = -1.0;
 
@@ -386,4 +423,101 @@ void EndSequence(int client, const char[] outcome)
 	}
 
 	g_stage[client] = STAGE_NONE;
+}
+
+void GetObstacleName(int obstacle, char[] buffer, int maxlen)
+{
+	switch (obstacle)
+	{
+		case OBSTACLE_JUMP: strcopy(buffer, maxlen, "low");
+		case OBSTACLE_CROUCH: strcopy(buffer, maxlen, "high");
+		case OBSTACLE_FULL: strcopy(buffer, maxlen, "full");
+		default: strcopy(buffer, maxlen, "none");
+	}
+}
+
+bool TraceFilter_IgnorePlayers(int entity, int contentsMask, any data)
+{
+	// Hit the world (entity 0) and props, but not players.
+	return entity == 0 || entity > MaxClients;
+}
+
+/*
+* Traces a thin box ahead of the bot at four heights above its feet and works out
+* what kind of obstacle blocks it:
+*   low:  blocked at knee or waist height with clear space above, so a jump can clear it.
+*   high: clear at knee and crouched-head height but blocked above, so a crouch can pass.
+*   full: blocked low and high, so neither jump nor crouch helps.
+*   none: nothing found ahead.
+* The direction is toward the bot's current move goal, falling back to where it is looking.
+*/
+int ClassifyObstacle(NavBot bot, int client)
+{
+	float pos[3];
+	GetClientAbsOrigin(client, pos);
+
+	float dir[3];
+	bool havedir = false;
+	float px[128];
+	float py[128];
+	float pz[128];
+	int points = bot.GetCurrentPath(px, py, pz, 128);
+
+	if (points > 1)
+	{
+		dir[0] = px[1] - pos[0];
+		dir[1] = py[1] - pos[1];
+		havedir = true;
+	}
+
+	if (!havedir || (dir[0] * dir[0] + dir[1] * dir[1]) < 1.0)
+	{
+		float ang[3];
+		GetClientEyeAngles(client, ang);
+		dir[0] = Cosine(DegToRad(ang[1]));
+		dir[1] = Sine(DegToRad(ang[1]));
+	}
+
+	dir[2] = 0.0;
+	NormalizeVector(dir, dir);
+
+	float range = cvar_height_range.FloatValue;
+	float mins[3] = { -8.0, -8.0, -2.0 };
+	float maxs[3] = { 8.0, 8.0, 2.0 };
+	bool blocked[4];
+
+	for (int i = 0; i < 4; i++)
+	{
+		float start[3];
+		float end[3];
+		start[0] = pos[0];
+		start[1] = pos[1];
+		start[2] = pos[2] + g_sampleHeights[i];
+		end[0] = start[0] + dir[0] * range;
+		end[1] = start[1] + dir[1] * range;
+		end[2] = start[2];
+
+		TR_TraceHullFilter(start, end, mins, maxs, MASK_PLAYERSOLID, TraceFilter_IgnorePlayers, client);
+		blocked[i] = TR_DidHit();
+	}
+
+	bool low = (blocked[0] || blocked[1]);
+	bool high = (blocked[2] || blocked[3]);
+
+	if (low && high)
+	{
+		return OBSTACLE_FULL;
+	}
+
+	if (low)
+	{
+		return OBSTACLE_JUMP;
+	}
+
+	if (high)
+	{
+		return OBSTACLE_CROUCH;
+	}
+
+	return OBSTACLE_NONE;
 }
