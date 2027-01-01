@@ -66,3 +66,9 @@ Each plugin lives in its own folder with an `addons/sourcemod/` layout that mirr
 ## Credits
 
 Written by Claude.ai, guided by DNA.styx.
+
+## Licence
+
+The plugins and configs in this repository are licensed under the [GNU GPL v3](LICENSE), except:
+
+- **[zps_restart_vote](zps_restart_vote)** is not covered by this licence. It is a SourceMod port of "Restart Round Vote" by deliciouslunch7, and permission from the original author is pending.
